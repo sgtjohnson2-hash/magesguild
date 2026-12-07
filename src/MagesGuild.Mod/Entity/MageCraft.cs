@@ -122,8 +122,7 @@ public sealed class MageCraft
         {
             var g = GridFor("runelore:runealtar");
             if (g == null) { LastProblem = "no altar recipe"; return null; }
-            var missing = Missing(g);
-            if (missing != null) return Need(missing, home, 1, depth + 1);
+            if (MissingN(g) is (string mc, int mn)) return Need(mc, home, mn, depth + 1);
             var spot = AltarSpot(home);
             if (spot == null) { LastProblem = "no hidden spot for an altar"; return null; }
             if (me.Pos.XYZ.SquareDistanceTo(spot.ToVec3d().Add(0.5, 0, 0.5)) > 16) return spot.ToVec3d().Add(0.5, 0, 1.5);
@@ -140,8 +139,7 @@ public sealed class MageCraft
         {
             var g = GridFor(code);
             if (g == null) { LastProblem = "no recipe for " + code; return null; }
-            var missing = Missing(g);
-            if (missing != null) return Need(missing, home, 1, depth + 1);
+            if (MissingN(g) is (string mc, int mn)) return Need(mc, home, mn, depth + 1);
             var made = Craft(g);
             if (made != null) { me.Put(made); MagesGuildSystem.Instance.Crafted(me, made.GetName()); }
             return null;
@@ -314,15 +312,17 @@ public sealed class MageCraft
         World.GridRecipes.Where(r => r.Enabled && r.Output?.ResolvedItemStack != null && r.ResolvedIngredients != null && Is(r.Output.ResolvedItemStack, outCode))
             .OrderBy(r => Missing(r) == null ? 0 : 1).FirstOrDefault();
 
-    /// <summary>The first ingredient the pouch can't supply (its code), or null if the recipe can be made now.</summary>
-    string Missing(GridRecipe r)
+    string Missing(GridRecipe r) => MissingN(r)?.code;
+
+    /// <summary>The first ingredient the pouch can't supply (its code and how many are needed), or null if the recipe can be made now.</summary>
+    (string code, int need)? MissingN(GridRecipe r)
     {
         foreach (var g in r.ResolvedIngredients.Where(i => i != null).GroupBy(i => i.Code.ToString()))
         {
             var ing = g.First();
             int need = g.Sum(i => i.IsTool ? 1 : Math.Max(1, i.Quantity));
             int have = me.Count(s => ing.SatisfiesAsIngredient(s, false));
-            if (have < need) return ing.Code.ToString();
+            if (have < need) return (ing.Code.ToString(), need);
         }
         return null;
     }
