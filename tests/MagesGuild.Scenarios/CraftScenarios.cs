@@ -6,6 +6,7 @@ using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
+using Vintagestory.API.Common;
 
 namespace MagesGuild.Scenarios;
 
@@ -46,7 +47,9 @@ public class CraftScenarios : AtlasScenarioBase
         // The land beside the mage: loose stones, a tree trunk, branchy leaves
         var ba = W.BlockAccessor;
         Block B(string code) => W.GetBlock(new AssetLocation(code)) ?? throw new Exception("no block " + code);
-        var stones = W.Blocks.First(b => b.Code?.Path.StartsWith("loosestones-") == true && b.Code.Domain == "game" && b.Drops?.Any(d => d.ResolvedItemstack?.Collectible.Code.Path.StartsWith("stone-") == true) == true);
+        // Loose stones of a rock blank runes can be knapped from
+        var blankRecipe = World.Api.GetKnappingRecipes().First(r => r.Output?.ResolvedItemStack?.Collectible.Code.ToString() == "runelore:rune-blank");
+        var stones = W.Blocks.First(b => b.Code?.Path.StartsWith("loosestones-") == true && b.Code.Domain == "game" && b.Drops?.Any(d => d.ResolvedItemstack != null && d.Tool == null && blankRecipe.Ingredient.SatisfiesAsIngredient(d.ResolvedItemstack, false)) == true);
         var log = W.Blocks.First(b => b.Code?.Path.StartsWith("log-grown-") == true && b.Code.Domain == "game");
         var leaves = W.Blocks.First(b => b.Code?.Path.StartsWith("leavesbranchy-grown-") == true && b.Code.Domain == "game");
         var at = body.Pos.AsBlockPos;
