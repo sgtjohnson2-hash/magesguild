@@ -59,4 +59,11 @@ public sealed class MagesGuildConfig
     /// <summary>Guild news to all players in chat (off keeps the Guild's business secret; admins read /magesguild log).</summary>
     public bool AnnounceEvents { get; set; } = false;
     public bool Debug { get; set; } = false;
+
+    /// <summary>Rune crafting: a mage tops up each craftable rune to this many, searches this far from home for
+    /// stones, branches and reeds, and takes this long per knapping stroke.</summary>
+    public bool CraftRunes { get; set; } = true;
+    public int RuneTarget { get; set; } = 16;
+    public int GatherRadius { get; set; } = 24;
+    public float StrokeSeconds { get; set; } = 0.35f;
 }

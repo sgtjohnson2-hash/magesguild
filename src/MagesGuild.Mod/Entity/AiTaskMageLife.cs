@@ -52,6 +52,8 @@ public class AiTaskMageLife : AiTaskBase
         bool moving = doing == Doing.Walking && pathTraverser.Active;
         if (moving && !entity.AnimManager.IsAnimationActive("walk")) entity.AnimManager.StartAnimation("walk");
         else if (!moving && entity.AnimManager.IsAnimationActive("walk")) entity.AnimManager.StopAnimation("walk");
+        // Hands busy (knapping, harvesting, working the altar): keep at it
+        if (attacker == null && craft != null && craft.Work(dt)) return true;
         if (Now < nextThinkMs) return true;
         // Think less often when the server is loaded (shared governor), never less than every 4 s
         nextThinkMs = Now + (long)(1000 / Math.Max(0.25, Sys.Share)) + world.Rand.Next(500);
@@ -84,7 +86,7 @@ public class AiTaskMageLife : AiTaskBase
             case Deed.Drop: DoDrop(m); break;
             default:
                 if (Sys.MeetingTonight(m, out var spot) && IsNight()) Walk(spot);
-                else Wander(m);
+                else if (!Craft(m)) Wander(m);
                 break;
         }
     }
@@ -187,6 +189,21 @@ public class AiTaskMageLife : AiTaskBase
         }
         // Nothing castable right now: on cooldown is fine (wait), out of runes is not
         return RuneloreApi.IsOnCooldown(entity);
+    }
+
+    MageCraft craft;
+
+    /// <summary>Daylight work when nothing else calls: make runes. True if that gave the mage something to do.</summary>
+    bool Craft(Mage m)
+    {
+        if (!Sys.Config.CraftRunes || IsNight()) return false;
+        var home = Sys.HomeOf(m);
+        if (home == null || entity.Pos.XYZ.HorizontalDistanceTo(home) > 40) return false;
+        craft ??= new MageCraft(Me);
+        var go = craft.Plan(home);
+        if (go != null) { Walk(go); return true; }
+        if (craft.LastProblem != null && Sys.Config.Debug) world.Logger.Debug("[MagesGuild] {0}: {1}", m.Name, craft.LastProblem);
+        return craft.Doing != null;
     }
 
     // ------------------------------------------------------------------ travel: on foot, by teleport, by portal

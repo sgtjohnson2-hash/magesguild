@@ -478,6 +478,11 @@ public sealed class MagesGuildSystem : ModSystem
 
     // ------------------------------------------------------------------ what the AI asks
 
+    public void Crafted(EntityMage e, string what)
+    {
+        if (Config.Debug && RecordOf(e) is Mage m) sapi.Logger.Notification("[MagesGuild] {0} made {1}", m.Name, what);
+    }
+
     public void Did(Mage m, Deed deed) => Brain.ReportDeed(m.Id, deed);
 
     public bool IsExile(Entity e) => e is EntityMage em && RecordOf(em)?.Status == MageStatus.Exiled;

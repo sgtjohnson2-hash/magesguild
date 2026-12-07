@@ -236,4 +236,38 @@ public class GuildScenarios : AtlasScenarioBase
         Assert.True(body.CountPouch().GetValueOrDefault("runelore:rune-air") < 12, "it got there without spending runes");
         await player.TeleportTo(W.DefaultSpawnPosition.AsBlockPos);
     }
+
+    [AtlasScenario]
+    public async Task A_mage_makes_runes_from_stones_branches_and_a_log_at_an_altar_it_built()
+    {
+        var player = await Watcher();
+        var body = await SomeBody();
+        var m = Sys.RecordOf(body)!;
+        var cfg = Sys.Config;
+        cfg.StrokeSeconds = 0.01f; // knapping strokes as fast as the server ticks; the work is the same
+        cfg.RuneTarget = 16;
+        // Water, air and alpha already stocked, so the earth rune is the one it lacks
+        var kit = new Dictionary<string, int> { ["runelore:rune-water"] = 16, ["runelore:rune-air"] = 16, ["runelore:rune-alpha"] = 16 };
+        m.Pouch = new Dictionary<string, int>(kit);
+        body.LoadPouch(kit);
+        m.LastDeed = Deed.Live;
+        await World.ExecuteCommand("/time set day");
+
+        // The land beside the mage: loose stones, a tree trunk, branchy leaves
+        var ba = W.BlockAccessor;
+        Block B(string code) => W.GetBlock(new AssetLocation(code)) ?? throw new Exception("no block " + code);
+        var stones = W.Blocks.First(b => b.Code?.Path.StartsWith("loosestones-") == true && b.Code.Domain == "game" && b.Drops?.Any(d => d.ResolvedItemstack?.Collectible.Code.Path.StartsWith("stone-") == true) == true);
+        var log = W.Blocks.First(b => b.Code?.Path.StartsWith("log-grown-") == true && b.Code.Domain == "game");
+        var leaves = W.Blocks.First(b => b.Code?.Path.StartsWith("leavesbranchy-grown-") == true && b.Code.Domain == "game");
+        var at = body.Pos.AsBlockPos;
+        BlockPos Ground(int dx, int dz) { var p = at.AddCopy(dx, 0, dz); p.Y = ba.GetTerrainMapheightAt(p) + 1; return p; }
+        for (int i = 0; i < 8; i++) ba.SetBlock(stones.BlockId, Ground(3 + i % 4, -3 + i / 4));
+        var trunk = Ground(-4, 2);
+        ba.SetBlock(log.BlockId, trunk);
+        for (int i = 0; i < 12; i++) ba.SetBlock(leaves.BlockId, Ground(-6 - i % 3, -2 + i / 3));
+        await player.TeleportTo(at.AddCopy(0, 0, 12));
+
+        await World.Until(() => body.Count("runelore:rune-earth") > 0, 6000);
+        Assert.True(body.Count("runelore:runewand-*") > 0, "no wand");
+    }
 }

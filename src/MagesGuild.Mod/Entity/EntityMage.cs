@@ -3,6 +3,7 @@ using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Datastructures;
+using Vintagestory.API.Util;
 using Vintagestory.GameContent;
 
 namespace MagesGuild.Mod;
@@ -38,7 +39,7 @@ public class EntityMage : EntityDressedHumanoid
         {
             if (pouch == null && Api != null)
             {
-                pouch = new InventoryGeneric(16, "magesguild-pouch-" + EntityId, Api);
+                pouch = new InventoryGeneric(24, "magesguild-pouch-" + EntityId, Api);
             }
             return pouch;
         }
@@ -63,6 +64,44 @@ public class EntityMage : EntityDressedHumanoid
                 left -= n;
             }
         }
+    }
+
+    public int Count(System.Func<ItemStack, bool> match) => Pouch == null ? 0 : Pouch.Where(s => s.Itemstack != null && match(s.Itemstack)).Sum(s => s.StackSize);
+    public int Count(string codeWildcard) => Count(st => WildcardUtil.Match(new AssetLocation(codeWildcard), st.Collectible.Code));
+    public ItemSlot FirstSlot(System.Func<ItemStack, bool> match) => Pouch?.FirstOrDefault(s => s.Itemstack != null && match(s.Itemstack));
+
+    /// <summary>Take up to n matching items out of the pouch (from as many stacks as needed).</summary>
+    public int Remove(System.Func<ItemStack, bool> match, int n)
+    {
+        int left = n;
+        foreach (var s in Pouch)
+        {
+            if (left <= 0) break;
+            if (s.Itemstack == null || !match(s.Itemstack)) continue;
+            int t = System.Math.Min(left, s.StackSize);
+            s.TakeOut(t);
+            s.MarkDirty();
+            left -= t;
+        }
+        return n - left;
+    }
+
+    /// <summary>Put a stack in the pouch; returns what didn't fit.</summary>
+    public ItemStack Put(ItemStack stack)
+    {
+        if (stack == null || Pouch == null) return stack;
+        var src = new DummySlot(stack.Clone());
+        foreach (var s in Pouch.Where(s => s.Itemstack != null && s.Itemstack.Equals(World, src.Itemstack, Vintagestory.API.Config.GlobalConstants.IgnoredStackAttributes)))
+        {
+            if (src.Empty) break;
+            src.TryPutInto(World, s, src.StackSize);
+        }
+        foreach (var s in Pouch.Where(s => s.Itemstack == null))
+        {
+            if (src.Empty) break;
+            src.TryPutInto(World, s, src.StackSize);
+        }
+        return src.Empty ? null : src.Itemstack;
     }
 
     /// <summary>What the pouch holds now (after casting spent some of it).</summary>
