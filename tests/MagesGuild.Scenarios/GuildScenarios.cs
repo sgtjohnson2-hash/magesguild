@@ -86,12 +86,12 @@ public class GuildScenarios : AtlasScenarioBase
         var m = Sys.RecordOf(body)!;
         RuneloreApi.Learn(body, "arcanemissile");
         body.LoadPouch(new Dictionary<string, int> { ["runelore:rune-balance"] = 3 });
-        await World.Until(() => !RuneloreApi.IsOnCooldown(body), 200);
+        body.Attributes.SetLong(RuneloreApi.NextCastKey, 0); // a test needn't wait out the last scenario's cooldown
         Assert.True(RuneloreApi.TryCast(body, "arcanemissile", out var why), why);
         Assert.Equal(2, body.CountPouch().GetValueOrDefault("runelore:rune-balance"));
 
         body.LoadPouch(new Dictionary<string, int>());
-        await World.Until(() => !RuneloreApi.IsOnCooldown(body), 200);
+        body.Attributes.SetLong(RuneloreApi.NextCastKey, 0); // a test needn't wait out the last scenario's cooldown
         Assert.False(RuneloreApi.TryCast(body, "arcanemissile", out why));
         Assert.Equal("reagents", why);
         body.LoadPouch(m.Pouch);
@@ -162,6 +162,7 @@ public class GuildScenarios : AtlasScenarioBase
         var hp = player.Entity.GetBehavior<EntityBehaviorHealth>()!;
         hp.Health = hp.MaxHealth * 0.4f;
         float before = hp.Health;
+        body.Attributes.SetLong(RuneloreApi.NextCastKey, 0);
         m.LastDeed = Deed.Heal;
         await World.Until(() => hp.Health > before + 0.5f, 1500);
         Assert.True(body.CountPouch().GetValueOrDefault("runelore:rune-water") < 12, "healing spent no runes");
@@ -178,7 +179,7 @@ public class GuildScenarios : AtlasScenarioBase
         body.LoadPouch(new Dictionary<string, int> { ["runelore:rune-air"] = 8, ["runelore:rune-balance"] = 6, ["runelore:rune-epsilon"] = 1 });
         var far = body.Pos.XYZ.AddCopy(160, 0, 0);
         RuneloreApi.SetAnchor(body, far);
-        await World.Until(() => !RuneloreApi.IsOnCooldown(body), 400);
+        body.Attributes.SetLong(RuneloreApi.NextCastKey, 0); // a test needn't wait out the last scenario's cooldown
         Assert.True(RuneloreApi.TryCast(body, "portal", out var why), why);
         await World.Until(() => RuneloreApi.OpenPortalEnds(body) != null, 600);
         Assert.Empty(body.CountPouch());
@@ -203,7 +204,7 @@ public class GuildScenarios : AtlasScenarioBase
         body.LoadPouch(new Dictionary<string, int> { ["runelore:rune-air"] = 6, ["runelore:rune-balance"] = 4, ["runelore:rune-epsilon"] = 1 });
         var to = Ground(W, body.Pos.X - 200, body.Pos.Z);
         RuneloreApi.SetAnchor(body, to);
-        await World.Until(() => !RuneloreApi.IsOnCooldown(body), 400);
+        body.Attributes.SetLong(RuneloreApi.NextCastKey, 0); // a test needn't wait out the last scenario's cooldown
         Assert.True(RuneloreApi.TryCast(body, "teleport", out var why), why);
         await World.Until(() => body.Pos.XYZ.HorizontalSquareDistanceTo(to) < 4, 300);
         Assert.Empty(body.CountPouch());

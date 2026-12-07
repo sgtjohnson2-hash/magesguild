@@ -42,6 +42,7 @@ public sealed class MagesGuildSystem : ModSystem
     public override void Start(ICoreAPI api)
     {
         api.RegisterEntity("EntityMage", typeof(EntityMage));
+        api.RegisterEntityBehaviorClass("magesguild.physics", typeof(EntityBehaviorMagePhysics));
         AiTaskRegistry.Register<AiTaskMageLife>("magesguild-life");
     }
 
@@ -112,7 +113,47 @@ public sealed class MagesGuildSystem : ModSystem
 
     // ------------------------------------------------------------------ the day
 
+    // ------------------------------------------------------------------ shared load governor (published by the Holy Order)
+
+    /// <summary>
+    /// The server's shared load governor, if a mod publishes one (holyorder 0.8+): our share of headroom, 0..1.
+    /// Without one, a local guess from this tick's own cost.
+    /// </summary>
+    public double Share
+    {
+        get
+        {
+            if (sapi?.ObjectCache != null && sapi.ObjectCache.TryGetValue("holyorder.governor.share", out var f) && f is System.Func<string, double> share)
+            {
+                try { return Math.Clamp(share("magesguild"), 0, 1); } catch { }
+            }
+            return localShare;
+        }
+    }
+    double localShare = 1;
+
+    /// <summary>Tell the governor what we spent (ms); summed per second over there.</summary>
+    public void Spent(double ms)
+    {
+        if (sapi?.ObjectCache != null && sapi.ObjectCache.TryGetValue("holyorder.governor.report", out var f) && f is System.Action<string, double> report)
+        {
+            try { report("magesguild", ms); } catch { }
+        }
+    }
+
     void OnTick(float dt)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try { Tick5s(); }
+        finally
+        {
+            double ms = sw.Elapsed.TotalMilliseconds;
+            Spent(ms);
+            localShare = ms > 20 ? 0.5 : 1;
+        }
+    }
+
+    void Tick5s()
     {
         if (Brain == null) return;
         int today = (int)sapi.World.Calendar.TotalDays;
@@ -321,6 +362,7 @@ public sealed class MagesGuildSystem : ModSystem
             // No body yet (a founder, or a newly gifted apprentice): it comes into the world at home
             var at = HomeOf(m);
             if (at == null) continue;
+            if (Share < 0.2) continue; // the server is struggling: new bodies can wait
             if (!Loaded(at)) { sapi.WorldManager.LoadChunkColumnPriority((int)at.X / GlobalConstants.ChunkSize, (int)at.Z / GlobalConstants.ChunkSize); continue; }
             SpawnBody(m, at);
         }

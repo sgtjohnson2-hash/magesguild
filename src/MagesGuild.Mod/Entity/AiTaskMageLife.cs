@@ -53,13 +53,21 @@ public class AiTaskMageLife : AiTaskBase
         if (moving && !entity.AnimManager.IsAnimationActive("walk")) entity.AnimManager.StartAnimation("walk");
         else if (!moving && entity.AnimManager.IsAnimationActive("walk")) entity.AnimManager.StopAnimation("walk");
         if (Now < nextThinkMs) return true;
-        nextThinkMs = Now + 1000 + world.Rand.Next(500);
+        // Think less often when the server is loaded (shared governor), never less than every 4 s
+        nextThinkMs = Now + (long)(1000 / Math.Max(0.25, Sys.Share)) + world.Rand.Next(500);
+        var thinkWatch = System.Diagnostics.Stopwatch.StartNew();
+        try { Think(m); } finally { Sys.Spent(thinkWatch.Elapsed.TotalMilliseconds); }
+        return true;
+    }
+
+    void Think(Mage m)
+    {
 
         // Someone hurt us: defend (or run, if the mage has nothing to fight with)
         if (attacker != null && attacker.Alive && Now - attackedAtMs < 30000 && attacker.Pos.DistanceTo(entity.Pos) < 32)
         {
             if (!TryStrike(m, attacker)) Away(attacker.Pos.XYZ);
-            return true;
+            return;
         }
         attacker = null;
 
@@ -79,7 +87,6 @@ public class AiTaskMageLife : AiTaskBase
                 else Wander(m);
                 break;
         }
-        return true;
     }
 
     public override void FinishExecute(bool cancelled)
