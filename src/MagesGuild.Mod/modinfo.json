@@ -1,0 +1,13 @@
+{
+  "type": "code",
+  "modid": "magesguild",
+  "name": "Mages Guild",
+  "authors": [ "sgtjohnson2-hash" ],
+  "description": "A secret Guild of mages, good and evil under one council, hiding in cells inside the world's settlements and hunted by the Holy Order. NPC mages cast real Runelore spells with runes they carry. Works alone; reads Holy Order realms if that mod is present.",
+  "version": "0.1.0",
+  "side": "Universal",
+  "dependencies": {
+    "game": "1.22.7",
+    "runelore": "2.0.0"
+  }
+}

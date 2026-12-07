@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Vintage Story mod. Compiles the engine-free Guild brain (MagesGuild.Core) into the same DLL.
+    Needs the game's DLLs (VINTAGE_STORY = folder with VintagestoryAPI.dll) and runelore.dll (RUNELORE = folder holding it).
+    Build:  dotnet build -c Release   -> bin/Release/Mods/magesguild/ and dist/magesguild_<version>.zip
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>MagesGuild</AssemblyName>
+    <RootNamespace>MagesGuild.Mod</RootNamespace>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\Mods\magesguild</OutputPath>
+    <ModVersion>0.1.0</ModVersion>
+    <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">/opt/vs</VINTAGE_STORY>
+    <RUNELORE Condition="'$(RUNELORE)' == ''">$(MSBuildProjectDirectory)/../../lib</RUNELORE>
+    <VsLibDir Condition="Exists('$(VINTAGE_STORY)/Lib/Newtonsoft.Json.dll')">$(VINTAGE_STORY)/Lib</VsLibDir>
+    <VsLibDir Condition="'$(VsLibDir)' == ''">$(VINTAGE_STORY)</VsLibDir>
+    <VsModDir Condition="Exists('$(VINTAGE_STORY)/Mods/VSSurvivalMod.dll')">$(VINTAGE_STORY)/Mods</VsModDir>
+    <VsModDir Condition="'$(VsModDir)' == ''">$(VINTAGE_STORY)</VsModDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../MagesGuild.Core/**/*.cs" Exclude="../MagesGuild.Core/obj/**;../MagesGuild.Core/bin/**" LinkBase="Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="assets/**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="modinfo.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="modicon.png" CopyToOutputDirectory="PreserveNewest" Condition="Exists('modicon.png')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="VintagestoryAPI"><HintPath>$(VINTAGE_STORY)/VintagestoryAPI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="VSSurvivalMod"><HintPath>$(VsModDir)/VSSurvivalMod.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="VSEssentials"><HintPath>$(VsModDir)/VSEssentials.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(VsLibDir)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="runelore"><HintPath>$(RUNELORE)/runelore.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <Target Name="ZipMod" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <MakeDir Directories="$(MSBuildProjectDirectory)/../../dist" />
+    <ZipDirectory SourceDirectory="$(OutputPath)" DestinationFile="$(MSBuildProjectDirectory)/../../dist/magesguild_$(ModVersion).zip" Overwrite="true" />
+  </Target>
+</Project>
