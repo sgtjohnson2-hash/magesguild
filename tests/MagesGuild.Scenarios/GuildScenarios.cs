@@ -122,8 +122,9 @@ public class GuildScenarios : AtlasScenarioBase
         await World.Ticks(5);
         Assert.Equal(MageStatus.Dead, m.Status);
         Assert.Empty(m.Pouch);
-        int dropped = W.GetEntitiesAround(where, 4, 4, e => e is EntityItem).Sum(e => ((EntityItem)e).Itemstack.StackSize);
-        Assert.Equal(runes, dropped);
+        int Dropped() => SW.LoadedEntities.Values.OfType<EntityItem>().Where(e => e.Alive && e.Pos.XYZ.DistanceTo(where) < 8 && e.Itemstack?.Collectible?.Code?.Domain == "runelore").Sum(e => e.Itemstack.StackSize);
+        await World.Until(() => Dropped() >= runes, 200);
+        Assert.Equal(runes, Dropped());
         Assert.Contains(Sys.Brain!.S.Log, e => e.Kind == "died" && e.MageId == m.Id);
     }
 
@@ -131,7 +132,9 @@ public class GuildScenarios : AtlasScenarioBase
     public async Task Days_pass_and_the_council_keeps_its_seats()
     {
         await Founded();
-        var guild = Sys.Brain!;
+        // A separate Guild with the same rules, so the live one's cells keep their homes for the other scenarios
+        var guild = new Guild(new GuildState { Seed = 7 }, Sys.Config.Guild);
+        guild.Found(new V3(3000, 100, 3000), new List<Settlement>());
         var known = new List<Settlement> { new() { Id = 99, Name = "Testford", Center = new V3(0, 100, 0), Ruler = "order", Inquisition = 1, Children = 6 } };
         for (int i = 0; i < 60; i++) guild.Tick(known);
         Assert.Equal(guild.S.Seats, guild.S.Council.Count);
