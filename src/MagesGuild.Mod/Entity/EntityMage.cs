@@ -21,6 +21,9 @@ public class EntityMage : EntityDressedHumanoid
 
     InventoryGeneric pouch;
 
+    /// <summary>What the mage's hands are busy with (rune crafting), and the last thing that stopped it. For admins and tests.</summary>
+    public string CraftState { get; set; } = "";
+
     public long MageId
     {
         get => WatchedAttributes.GetLong(IdKey, -1);

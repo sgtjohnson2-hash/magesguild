@@ -202,7 +202,9 @@ public class AiTaskMageLife : AiTaskBase
         craft ??= new MageCraft(Me);
         var go = craft.Plan(home);
         if (go != null) { Walk(go); return true; }
-        if (craft.LastProblem != null && Sys.Config.Debug) world.Logger.Debug("[MagesGuild] {0}: {1}", m.Name, craft.LastProblem);
+        string state = $"{craft.Doing ?? "idle"}{(craft.LastProblem != null ? " / " + craft.LastProblem : "")}";
+        if (state != Me.CraftState && Sys.Config.Debug) world.Logger.Notification("[MagesGuild] {0} crafting: {1}", m.Name, state);
+        Me.CraftState = state;
         return craft.Doing != null;
     }
 
