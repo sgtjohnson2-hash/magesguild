@@ -56,7 +56,8 @@ public class GuildScenarios : AtlasScenarioBase
         Assert.Equal(20, s.Mages.Count);
         Assert.Equal(7, s.Council.Count);
         Assert.NotEmpty(s.Cells);
-        Assert.All(s.Mages, m => Assert.True(m.Pouch.Values.Sum() > 0, $"{m.Name} has an empty pouch"));
+        // (another scenario may already have killed one; the dead drop their pouch)
+        Assert.All(s.Mages.Where(m => m.Status != MageStatus.Dead), m => Assert.True(m.Pouch.Values.Sum() > 0, $"{m.Name} has an empty pouch"));
         Assert.True(s.KitsGiven);
         // Far from spawn and hidden
         var spawn = W.DefaultSpawnPosition.XYZ;
@@ -140,5 +141,26 @@ public class GuildScenarios : AtlasScenarioBase
         Assert.Equal(guild.S.Seats, guild.S.Council.Count);
         var r = await World.ExecuteCommand("/magesguild status");
         Assert.True(r.Ok, r.Message);
+    }
+
+    [AtlasScenario]
+    public async Task A_lantern_mage_heals_a_hurt_player_with_a_real_spell()
+    {
+        var player = await Watcher();
+        var body = await SomeBody();
+        var m = Sys.RecordOf(body)!;
+        m.Alignment = 0.8;
+        m.Suspicion = 0;
+        RuneloreApi.Learn(body, "healother");
+        var kit = new Dictionary<string, int> { ["runelore:rune-water"] = 12, ["runelore:rune-air"] = 4, ["runelore:rune-alpha"] = 2 };
+        m.Pouch = kit;
+        body.LoadPouch(kit);
+        await player.TeleportTo(body.Pos.AsBlockPos.AddCopy(4, 0, 0));
+        var hp = player.Entity.GetBehavior<EntityBehaviorHealth>()!;
+        hp.Health = hp.MaxHealth * 0.4f;
+        float before = hp.Health;
+        m.LastDeed = Deed.Heal;
+        await World.Until(() => hp.Health > before + 0.5f, 1500);
+        Assert.True(body.CountPouch().GetValueOrDefault("runelore:rune-water") < 12, "healing spent no runes");
     }
 }
