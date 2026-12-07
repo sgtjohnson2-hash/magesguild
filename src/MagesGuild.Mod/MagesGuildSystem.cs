@@ -285,9 +285,20 @@ public sealed class MagesGuildSystem : ModSystem
 
     bool Loaded(Vec3d pos) => sapi.World.BlockAccessor.GetChunkAtBlockPos(pos.AsBlockPos) != null;
 
+    /// <summary>Chunk columns held loaded for mages on the road, so they keep walking (or casting) with nobody near.</summary>
+    readonly HashSet<long> roadColumns = new();
+
+    /// <summary>A body has somewhere to be: home is far, or it hunts or flees.</summary>
+    public bool Travelling(Mage m, Vec3d bodyAt)
+    {
+        var home = HomeOf(m);
+        return m.LastDeed is Deed.Hunt or Deed.Flee || (home != null && bodyAt.HorizontalSquareDistanceTo(home) > 40 * 40);
+    }
+
     void Bodies()
     {
         var byId = LoadedMages().ToDictionary(e => e.MageId, e => e);
+        var wantColumns = new HashSet<long>();
         foreach (var m in S.Mages)
         {
             byId.TryGetValue(m.Id, out var body);
@@ -296,30 +307,72 @@ public sealed class MagesGuildSystem : ModSystem
             {
                 if (!living) { body.Die(EnumDespawnReason.Removed); m.EntityId = null; continue; }
                 Track(body);
-                var home = HomeOf(m);
-                // The record moved on (a new life, fled, a hunt): the body walks; once nobody watches, it is on the road
-                if (m.LastDeed is not (Deed.Hunt or Deed.Flee) && home != null && body.Pos.XYZ.HorizontalSquareDistanceTo(home) > 200 * 200 && !PlayerWithin(body.Pos.XYZ, Config.UnseenRange))
-                {
-                    SyncPouch(body);
-                    body.Die(EnumDespawnReason.Removed);
-                    m.EntityId = null;
-                }
+                if (Travelling(m, body.Pos.XYZ)) HoldAround(body.Pos.XYZ, wantColumns);
                 continue;
             }
             if (!living) continue;
-            // A body standing somewhere unloaded still exists; don't make a second one
-            if (m.EntityId != null && m.LastPos is V3 last && !Loaded(new Vec3d(last.X, last.Y, last.Z))) 
+            if (m.EntityId != null && m.LastPos is V3 last)
             {
-                var h = HomeOf(m);
-                if (h == null || h.HorizontalSquareDistanceTo(new Vec3d(last.X, last.Y, last.Z)) < 200 * 200) continue;
-                // It was out on the road when its chunk unloaded: it reaches home unseen (its old body leaves on load)
-                m.EntityId = null;
+                // The body exists, frozen in an unloaded chunk. If it has somewhere to be, wake its chunk so it goes there
+                var at0 = new Vec3d(last.X, last.Y, last.Z);
+                if (Travelling(m, at0)) HoldAround(at0, wantColumns);
+                continue;
             }
+            // No body yet (a founder, or a newly gifted apprentice): it comes into the world at home
             var at = HomeOf(m);
-            if (at == null || !PlayerWithin(at, Config.SpawnRange) || !Loaded(at)) continue;
+            if (at == null) continue;
+            if (!Loaded(at)) { sapi.WorldManager.LoadChunkColumnPriority((int)at.X / GlobalConstants.ChunkSize, (int)at.Z / GlobalConstants.ChunkSize); continue; }
             SpawnBody(m, at);
         }
+        // Let go of road columns nobody needs any more (unless a player is there; then the game keeps them anyway)
+        foreach (var key in roadColumns.Where(k => !wantColumns.Contains(k)).ToList())
+        {
+            roadColumns.Remove(key);
+            int cx = (int)(key >> 32), cz = (int)(uint)key;
+            var center = new Vec3d(cx * GlobalConstants.ChunkSize + 16, 0, cz * GlobalConstants.ChunkSize + 16);
+            if (!PlayerWithin(center, 160)) sapi.WorldManager.UnloadChunkColumn(cx, cz);
+        }
     }
+
+    void HoldAround(Vec3d at, HashSet<long> want)
+    {
+        int cs = GlobalConstants.ChunkSize, cx = (int)at.X / cs, cz = (int)at.Z / cs;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                long key = ((long)(cx + dx) << 32) | (uint)(cz + dz);
+                want.Add(key);
+                if (roadColumns.Add(key)) sapi.WorldManager.LoadChunkColumnPriority(cx + dx, cz + dz, new ChunkLoadOptions { KeepLoaded = true });
+            }
+    }
+
+    public bool PlayerNear(Vec3d pos) => PlayerWithin(pos, Config.UnseenRange);
+
+    /// <summary>Where a mage is headed now (for parties: same destination, within a few dozen blocks).</summary>
+    Vec3d DestinationOf(Mage m, EntityMage body)
+    {
+        if (m.LastDeed == Deed.Flee) return HoldingPos();
+        if (m.LastDeed == Deed.Hunt) return QuarryOf(m)?.Pos.XYZ ?? LastSeenQuarry(m);
+        return Travelling(m, body.Pos.XYZ) ? HomeOf(m) : null;
+    }
+
+    /// <summary>Other Guild mages near this one who are going to the same place.</summary>
+    public IEnumerable<EntityMage> Companions(EntityMage me, Vec3d dest) =>
+        sapi.World.GetEntitiesAround(me.Pos.XYZ, 16, 6, e => e is EntityMage o && o != me && o.Alive).OfType<EntityMage>()
+            .Where(o => RecordOf(o) is Mage om && om.Status != MageStatus.Exiled && DestinationOf(om, o) is Vec3d od && od.HorizontalDistanceTo(dest) < 40);
+
+    /// <summary>An open portal of a fellow mage nearby whose far side lies near the destination: its near door.</summary>
+    public Vec3d FellowPortal(EntityMage me, Vec3d dest)
+    {
+        foreach (var o in sapi.World.GetEntitiesAround(me.Pos.XYZ, 20, 8, e => e is EntityMage o && o != me && o.Alive).OfType<EntityMage>())
+        {
+            if (RuneloreApi.OpenPortalEnds(o) is not (Vec3d near, Vec3d far)) continue;
+            if (far.HorizontalDistanceTo(dest) < 40 && me.Pos.XYZ.HorizontalDistanceTo(far) > 8) return near;
+        }
+        return null;
+    }
+
+    public void Travelled(Mage m, string how) { if (Config.Debug) sapi.Logger.Notification("[MagesGuild] {0} travels by {1}", m.Name, how); }
 
     void SpawnBody(Mage m, Vec3d near)
     {

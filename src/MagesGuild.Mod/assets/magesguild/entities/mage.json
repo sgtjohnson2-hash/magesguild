@@ -863,7 +863,7 @@
         "code": "repulseagents"
       },
       {
-        "code": "controlledphysics",
+        "code": "magesguild.physics",
         "stepHeight": 1.1
       },
       {

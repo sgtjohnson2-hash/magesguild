@@ -66,7 +66,7 @@ public class AiTaskMageLife : AiTaskBase
         switch (m.LastDeed)
         {
             case Deed.Hunt: DoHunt(m); break;
-            case Deed.Flee: Walk(Sys.HoldingPos(), far: true); break;
+            case Deed.Flee: Travel(m, Sys.HoldingPos()); break;
             case Deed.Heal: if (!DoHeal(m)) Wander(m); break;
             case Deed.Ward: if (!Cast("ward", entity)) Wander(m); else m.LastDeed = Deed.Live; break;
             case Deed.Curse:
@@ -144,12 +144,13 @@ public class AiTaskMageLife : AiTaskBase
     void DoHunt(Mage m)
     {
         var quarry = Sys.QuarryOf(m);
-        if (quarry is Entity e && e.Alive)
+        if (quarry is Entity e && e.Alive && e.Pos.DistanceTo(entity.Pos) < 48)
         {
             TryStrike(m, e);
             return;
         }
-        if (Sys.LastSeenQuarry(m) is Vec3d seen) Walk(seen, far: true);
+        var at = quarry is Entity q && q.Alive ? q.Pos.XYZ : Sys.LastSeenQuarry(m);
+        if (at != null) Travel(m, at);
         else Wander(m);
     }
 
@@ -179,6 +180,53 @@ public class AiTaskMageLife : AiTaskBase
         }
         // Nothing castable right now: on cooldown is fine (wait), out of runes is not
         return RuneloreApi.IsOnCooldown(entity);
+    }
+
+    // ------------------------------------------------------------------ travel: on foot, by teleport, by portal
+
+    long portalOpenedMs;
+
+    /// <summary>
+    /// Go somewhere far. In sight of players a mage walks like anyone. Unseen, a long trip is made by magic: a lone
+    /// mage teleports, a party opens a portal, waits for the others to step through, follows, and closes it behind.
+    /// Every cast costs runes from the pouch; without them, or without the spell, the mage walks.
+    /// </summary>
+    void Travel(Mage m, Vec3d dest)
+    {
+        var here = entity.Pos.XYZ;
+        double d = here.HorizontalDistanceTo(dest);
+        if (d < 3) { if (RuneloreApi.HasOpenPortal(entity)) RuneloreApi.ClosePortal(entity); return; }
+
+        // My own portal is open
+        if (RuneloreApi.HasOpenPortal(entity))
+        {
+            var ends = RuneloreApi.OpenPortalEnds(entity);
+            if (ends == null) return; // the far side is still opening
+            var (near, far) = ends.Value;
+            if (here.HorizontalDistanceTo(far) < 6) { RuneloreApi.ClosePortal(entity); Sys.Travelled(m, "portal"); return; }
+            bool othersWaiting = Sys.Companions(Me, dest).Any(o => o.Pos.XYZ.HorizontalDistanceTo(near) < 12);
+            if (othersWaiting && Now - portalOpenedMs < 20000) { Walk(near.AddCopy(2, 0, 0)); return; }
+            Walk(near);
+            return;
+        }
+        // A companion's portal leads where I am going
+        if (Sys.FellowPortal(Me, dest) is Vec3d door) { Walk(door); return; }
+
+        if (d > Sys.Config.TeleportDistance && !Sys.PlayerNear(here))
+        {
+            var party = Sys.Companions(Me, dest).Where(o => o.Pos.DistanceTo(entity.Pos) < 10).ToList();
+            if (party.Count > 0 && RuneloreApi.Knows(entity, "portal") && Sys.FellowPortal(Me, dest) == null)
+            {
+                RuneloreApi.SetAnchor(entity, dest);
+                if (Cast("portal", entity)) { portalOpenedMs = Now; return; }
+            }
+            if (RuneloreApi.Knows(entity, "teleport"))
+            {
+                RuneloreApi.SetAnchor(entity, dest);
+                if (Cast("teleport", entity)) { Sys.Travelled(m, "teleport"); return; }
+            }
+        }
+        Walk(dest, far: true);
     }
 
     // ------------------------------------------------------------------ casting and moving
@@ -228,8 +276,9 @@ public class AiTaskMageLife : AiTaskBase
         // Long roads are walked in legs the path finder can manage
         var here = entity.Pos.XYZ;
         double d = here.DistanceTo(to);
-        var leg = d > 48 ? here.AddCopy((to.X - here.X) / d * 40, 0, (to.Z - here.Z) / d * 40) : to.Clone();
-        if (d > 48) leg.Y = world.BlockAccessor.GetTerrainMapheightAt(leg.AsBlockPos) + 1;
+        var leg = d > 32 ? here.AddCopy((to.X - here.X) / d * 24, 0, (to.Z - here.Z) / d * 24) : to.Clone();
+        if (world.BlockAccessor.GetChunkAtBlockPos(leg.AsBlockPos) == null) return; // still loading ahead
+        if (d > 32) leg.Y = world.BlockAccessor.GetTerrainMapheightAt(leg.AsBlockPos) + 1;
         if (doing == Doing.Walking && goal != null && goal.SquareDistanceTo(leg) < 9 && pathTraverser.Active) return;
         goal = leg;
         doing = Doing.Walking;
@@ -248,9 +297,10 @@ public class AiTaskMageLife : AiTaskBase
 
     void Wander(Mage m)
     {
-        if (doing == Doing.Walking && pathTraverser.Active) return;
         var home = Sys.HomeOf(m);
         if (home == null) return;
+        if (entity.Pos.XYZ.HorizontalSquareDistanceTo(home) > 40 * 40) { Travel(m, home); return; }
+        if (doing == Doing.Walking && pathTraverser.Active) return;
         // Ordinary life: keep near home, rest at night
         if (IsNight() && entity.Pos.XYZ.HorizontalSquareDistanceTo(home) < 64) return;
         if (world.Rand.NextDouble() > 0.15) return;

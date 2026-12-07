@@ -34,8 +34,9 @@ public class GuildScenarios : AtlasScenarioBase
     async Task<EntityMage> SomeBody()
     {
         await Founded();
-        await World.Until(() => SW.LoadedEntities.Values.OfType<EntityMage>().Any(e => e.Alive), 900);
-        return SW.LoadedEntities.Values.OfType<EntityMage>().First(e => e.Alive);
+        bool InCell(EntityMage e) => e.Alive && Sys.RecordOf(e) is Mage m && m.CellId != null && m.Status == MageStatus.Hidden;
+        await World.Until(() => SW.LoadedEntities.Values.OfType<EntityMage>().Any(InCell), 900);
+        return SW.LoadedEntities.Values.OfType<EntityMage>().First(InCell);
     }
 
     [AtlasScenario]
@@ -44,6 +45,8 @@ public class GuildScenarios : AtlasScenarioBase
         Assert.NotNull(W.GetEntityType(new AssetLocation("magesguild:mage-male")));
         Assert.NotNull(W.GetEntityType(new AssetLocation("magesguild:mage-female")));
         Assert.NotNull(RuneloreApi.GetSpell(World.Api, "healother"));
+        foreach (var code in new[] { "attune", "teleport", "portal", "closeportal" }) Assert.NotNull(RuneloreApi.GetSpell(World.Api, code));
+        Assert.NotNull(W.GetEntityType(new AssetLocation("runelore:portal")));
         Assert.NotNull(W.GetItem(new AssetLocation("runelore:rune-balance")));
         Assert.NotNull(MagesGuildSystem.Instance);
     }
@@ -162,5 +165,74 @@ public class GuildScenarios : AtlasScenarioBase
         m.LastDeed = Deed.Heal;
         await World.Until(() => hp.Health > before + 0.5f, 1500);
         Assert.True(body.CountPouch().GetValueOrDefault("runelore:rune-water") < 12, "healing spent no runes");
+    }
+
+    static Vec3d Ground(IWorldAccessor w, double x, double z) => new(x, w.BlockAccessor.GetTerrainMapheightAt(new BlockPos((int)x, 0, (int)z)) + 1, z);
+
+    [AtlasScenario]
+    public async Task A_portal_carries_a_player_to_the_far_side_and_its_caster_closes_it()
+    {
+        var player = await Watcher();
+        var body = await SomeBody();
+        RuneloreApi.Learn(body, "portal");
+        body.LoadPouch(new Dictionary<string, int> { ["runelore:rune-air"] = 8, ["runelore:rune-balance"] = 6, ["runelore:rune-epsilon"] = 1 });
+        var far = body.Pos.XYZ.AddCopy(160, 0, 0);
+        RuneloreApi.SetAnchor(body, far);
+        await World.Until(() => !RuneloreApi.IsOnCooldown(body), 400);
+        Assert.True(RuneloreApi.TryCast(body, "portal", out var why), why);
+        await World.Until(() => RuneloreApi.OpenPortalEnds(body) != null, 600);
+        Assert.Empty(body.CountPouch());
+        var (near, farEnd) = RuneloreApi.OpenPortalEnds(body)!.Value;
+        Assert.True(farEnd.HorizontalSquareDistanceTo(far) < 4, $"far end at {farEnd}, wanted {far}");
+
+        await player.TeleportTo(near.AsBlockPos);
+        await World.Until(() => player.Entity.Pos.XYZ.HorizontalSquareDistanceTo(farEnd) < 9, 300);
+
+        Assert.True(RuneloreApi.ClosePortal(body));
+        await World.Ticks(10);
+        Assert.False(RuneloreApi.HasOpenPortal(body));
+        Assert.DoesNotContain(SW.LoadedEntities.Values, e => e.Code.Path == "portal" && e.Alive);
+        body.LoadPouch(Sys.RecordOf(body)!.Pouch);
+    }
+
+    [AtlasScenario]
+    public async Task Teleport_costs_runes_and_takes_the_caster_to_their_anchor()
+    {
+        var body = await SomeBody();
+        RuneloreApi.Learn(body, "teleport");
+        body.LoadPouch(new Dictionary<string, int> { ["runelore:rune-air"] = 6, ["runelore:rune-balance"] = 4, ["runelore:rune-epsilon"] = 1 });
+        var to = Ground(W, body.Pos.X - 200, body.Pos.Z);
+        RuneloreApi.SetAnchor(body, to);
+        await World.Until(() => !RuneloreApi.IsOnCooldown(body), 400);
+        Assert.True(RuneloreApi.TryCast(body, "teleport", out var why), why);
+        await World.Until(() => body.Pos.XYZ.HorizontalSquareDistanceTo(to) < 4, 300);
+        Assert.Empty(body.CountPouch());
+        body.LoadPouch(Sys.RecordOf(body)!.Pouch);
+    }
+
+    [AtlasScenario]
+    public async Task An_unseen_mage_with_far_to_go_teleports_and_a_watched_one_walks()
+    {
+        var player = await Watcher();
+        var body = await SomeBody();
+        var m = Sys.RecordOf(body)!;
+        RuneloreApi.Learn(body, "teleport");
+        var kit = new Dictionary<string, int> { ["runelore:rune-air"] = 12, ["runelore:rune-balance"] = 8, ["runelore:rune-epsilon"] = 2 };
+        m.Pouch = new Dictionary<string, int>(kit);
+        body.LoadPouch(kit);
+        var start = body.Pos.XYZ;
+
+        // Watched: the mage starts walking to the holding, no magic
+        await player.TeleportTo(body.Pos.AsBlockPos.AddCopy(5, 0, 0));
+        m.LastDeed = Deed.Flee;
+        await World.Ticks(150);
+        Assert.Equal(12, body.CountPouch().GetValueOrDefault("runelore:rune-air"));
+
+        // Unseen: gone by teleport, runes spent
+        await player.TeleportTo(new BlockPos((int)start.X + 300, (int)start.Y, (int)start.Z, 0));
+        var holding = Sys.HoldingPos()!;
+        await World.Until(() => body.Pos.XYZ.HorizontalSquareDistanceTo(holding) < 20 * 20, 1500);
+        Assert.True(body.CountPouch().GetValueOrDefault("runelore:rune-air") < 12, "it got there without spending runes");
+        await player.TeleportTo(W.DefaultSpawnPosition.AsBlockPos);
     }
 }
