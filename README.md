@@ -36,8 +36,11 @@ That is the only free thing, ever. After that a mage has what it carries, and wh
 
 ## In game
 
-- Mage bodies appear where they live once a player comes within `SpawnRange` (96 blocks). They walk, rest at
-  night, go to cell meetings after dark and visit dead drops.
+- Every living mage has a body from the founding on. They walk, rest at night, go to cell meetings after dark and
+  visit dead drops, and keep living with no player near (physics stays on; chunks on a mage's road stay loaded).
+- **Travel.** In sight of players a mage walks. Unseen (no player within `UnseenRange`), a long trip is made by
+  magic: a lone mage casts Teleport, a party opens a Portal, waits for the others to step through, follows and
+  closes it. Both are Runelore spells that cost runes (air, balance, epsilon) and have cooldowns. No runes, walk.
 - Deeds are real spells: Lantern mages heal hurt people nearby (`healother`, `cure`); Ember mages curse
   (`weaken`, `wither`) Order folk when no other Order eyes are near, and kill lone ones when the council is at war
   (or when they defy it). Everyone defends themselves. No runes, no spell.
@@ -56,10 +59,10 @@ That is the only free thing, ever. After that a mage has what it carries, and wh
 
 - Untested by hand in a live game. CI boots a real headless 1.22.7 server and runs the scenarios in
   `tests/MagesGuild.Scenarios`.
-- The holding is a place, not a building yet. Mages don't build, craft runes at an altar, or farm.
-- Mages away from every player live on in the Guild's records (suspicion, study, votes), but nothing in the world
-  changes unless a body is there to do it. A body that moved home while no player watched reappears at its new
-  home the next time a player comes near: off-screen travel, not a rescue.
+- The holding is a place, not a building yet. Mages don't build or farm.
+- Mages don't craft runes yet (next): the founding pouch and gifts are all they have.
+- Load: the Guild reports its cost to the shared load governor (`holyorder.governor.*` in the ObjectCache) and
+  thinks less often when the server is busy.
 - Settlements are: world spawn, Holy Order realms, and any an admin adds. Vanilla villages aren't detected.
 
 ## Building
