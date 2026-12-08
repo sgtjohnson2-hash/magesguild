@@ -165,14 +165,32 @@ public sealed class MageCraft
     Vec3d GatherFor(string what, Vec3d home, Func wanted)
     {
         if (targetBlock != null && targetFor == what && World.BlockAccessor.GetBlock(targetBlock).Id != 0)
-            return targetBlock.ToVec3d().Add(0.5, 0, 0.5);
+            return Beside(targetBlock);
         if (searchedAt.TryGetValue(what, out var t) && World.ElapsedMilliseconds - t < 30000) { LastProblem = "nothing nearby gives " + what; return null; }
         searchedAt[what] = World.ElapsedMilliseconds;
         targetBlock = FindSource(home, wanted);
         targetFor = what;
         if (targetBlock == null) { LastProblem = "nothing nearby gives " + what; return null; }
         searchedAt.Remove(what);
-        return targetBlock.ToVec3d().Add(0.5, 0, 0.5);
+        return Beside(targetBlock);
+    }
+
+    /// <summary>A place to stand within arm's reach of a block (the block itself is solid, so nobody can path into it).</summary>
+    Vec3d Beside(BlockPos b)
+    {
+        var ba = World.BlockAccessor;
+        Vec3d best = null; double bestD = double.MaxValue;
+        foreach (var f in BlockFacing.HORIZONTALS)
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                var p = b.AddCopy(f).Add(0, dy, 0);
+                if (ba.GetBlock(p).CollisionBoxes?.Length > 0 || ba.GetBlock(p.UpCopy()).CollisionBoxes?.Length > 0) continue;
+                if (!(ba.GetBlock(p.DownCopy()).CollisionBoxes?.Length > 0)) continue;
+                var v = p.ToVec3d().Add(0.5, 0, 0.5);
+                double d = v.SquareDistanceTo(me.Pos.XYZ);
+                if (d < bestD) { bestD = d; best = v; }
+            }
+        return best ?? b.ToVec3d().Add(0.5, 0, 0.5);
     }
 
     /// <summary>Tools the mage carries, for drops that need one (reeds need a knife).</summary>

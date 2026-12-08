@@ -201,10 +201,11 @@ public class AiTaskMageLife : AiTaskBase
         if (home == null || entity.Pos.XYZ.HorizontalDistanceTo(home) > 40) return false;
         craft ??= new MageCraft(Me);
         var go = craft.Plan(home);
-        if (go != null) { Walk(go); return true; }
-        string state = $"{craft.Doing ?? "idle"}{(craft.LastProblem != null ? " / " + craft.LastProblem : "")}";
+        string state = $"{craft.Doing ?? "idle"}{(craft.LastProblem != null ? " / " + craft.LastProblem : "")}"
+            + (go != null ? $" / walking to {go.X:0},{go.Y:0},{go.Z:0} from {entity.Pos.X:0},{entity.Pos.Y:0},{entity.Pos.Z:0}" : "");
         if (state != Me.CraftState && Sys.Config.Debug) world.Logger.Notification("[MagesGuild] {0} crafting: {1}", m.Name, state);
         Me.CraftState = state;
+        if (go != null) { Walk(go); return true; }
         return craft.Doing != null;
     }
 
