@@ -53,7 +53,7 @@ public class AiTaskMageLife : AiTaskBase
         if (moving && !entity.AnimManager.IsAnimationActive("walk")) entity.AnimManager.StartAnimation("walk");
         else if (!moving && entity.AnimManager.IsAnimationActive("walk")) entity.AnimManager.StopAnimation("walk");
         // Hands busy (knapping, harvesting, working the altar): keep at it
-        if (attacker == null && craft != null && craft.Work(dt)) return true;
+        if (attacker == null && craft != null && Me.MayCraft && craft.Work(dt)) return true;
         if (Now < nextThinkMs) return true;
         // Think less often when the server is loaded (shared governor), never less than every 4 s
         nextThinkMs = Now + (long)(1000 / Math.Max(0.25, Sys.Share)) + world.Rand.Next(500);
@@ -196,7 +196,7 @@ public class AiTaskMageLife : AiTaskBase
     /// <summary>Daylight work when nothing else calls: make runes. True if that gave the mage something to do.</summary>
     bool Craft(Mage m)
     {
-        if (!Sys.Config.CraftRunes || IsNight()) return false;
+        if (!Sys.Config.CraftRunes || !Me.MayCraft || IsNight()) return false;
         var home = Sys.HomeOf(m);
         if (home == null || entity.Pos.XYZ.HorizontalDistanceTo(home) > 40) return false;
         craft ??= new MageCraft(Me);

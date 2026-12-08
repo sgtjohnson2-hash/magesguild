@@ -23,6 +23,8 @@ public class EntityMage : EntityDressedHumanoid
 
     /// <summary>What the mage's hands are busy with (rune crafting), and the last thing that stopped it. For admins and tests.</summary>
     public string CraftState { get; set; } = "";
+    /// <summary>Set false to keep this mage from rune crafting (admin or tests).</summary>
+    public bool MayCraft { get; set; } = true;
 
     public long MageId
     {

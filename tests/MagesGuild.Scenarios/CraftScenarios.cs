@@ -42,6 +42,8 @@ public class CraftScenarios : AtlasScenarioBase
         m.Pouch = new Dictionary<string, int>(kit);
         body.LoadPouch(kit);
         m.LastDeed = Deed.Live;
+        // Only this mage crafts here: its cellmates would otherwise pick up the same stones first
+        foreach (var other in SW.LoadedEntities.Values.OfType<EntityMage>()) other.MayCraft = other == body;
         await World.ExecuteCommand("/time set day");
 
         // The land beside the mage: loose stones, a tree trunk, branchy leaves
@@ -54,10 +56,10 @@ public class CraftScenarios : AtlasScenarioBase
         var leaves = W.Blocks.First(b => b.Code?.Path.StartsWith("leavesbranchy-grown-") == true && b.Code.Domain == "game");
         var at = body.Pos.AsBlockPos;
         BlockPos Ground(int dx, int dz) { var p = at.AddCopy(dx, 0, dz); p.Y = ba.GetTerrainMapheightAt(p) + 1; return p; }
-        for (int i = 0; i < 8; i++) ba.SetBlock(stones.BlockId, Ground(3 + i % 4, -3 + i / 4));
+        for (int i = 0; i < 16; i++) ba.SetBlock(stones.BlockId, Ground(3 + i % 4, -3 + i / 4));
         var trunk = Ground(-4, 2);
         ba.SetBlock(log.BlockId, trunk);
-        for (int i = 0; i < 12; i++) ba.SetBlock(leaves.BlockId, Ground(-6 - i % 3, -2 + i / 3));
+        for (int i = 0; i < 24; i++) ba.SetBlock(leaves.BlockId, Ground(-6 - i % 4, -2 + i / 4));
         await player.TeleportTo(at.AddCopy(0, 0, 12));
 
         try { await World.Until(() => body.Count("runelore:rune-earth") > 0, 9000); }
