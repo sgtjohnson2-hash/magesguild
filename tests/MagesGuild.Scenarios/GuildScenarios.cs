@@ -188,7 +188,12 @@ public class GuildScenarios : AtlasScenarioBase
         Assert.True(farEnd.HorizontalSquareDistanceTo(far) < 4, $"far end at {farEnd}, wanted {far}");
 
         await player.TeleportTo(near.AsBlockPos);
-        await World.Until(() => player.Entity.Pos.XYZ.HorizontalSquareDistanceTo(farEnd) < 9, 300);
+        try { await World.Until(() => player.Entity.Pos.XYZ.HorizontalSquareDistanceTo(farEnd) < 9, 300); }
+        catch (Atlas.Api.ScenarioTimeoutException)
+        {
+            var portals = SW.LoadedEntities.Values.Where(e => e.Code.Path == "portal").Select(e => $"{e.Pos.XYZ} alive {e.Alive}");
+            Assert.Fail($"player at {player.Entity.Pos.XYZ} teleporting {player.Entity.Teleporting}, near {near}, far {farEnd}, portals: {string.Join("; ", portals)}, open {RuneloreApi.HasOpenPortal(body)}");
+        }
 
         Assert.True(RuneloreApi.ClosePortal(body));
         await World.Ticks(10);
