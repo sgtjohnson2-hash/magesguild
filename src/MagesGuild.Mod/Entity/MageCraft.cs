@@ -372,16 +372,22 @@ public sealed class MageCraft
     }
 
     /// <summary>Out of the way: a free spot on solid ground a little away from home, toward the cell's meeting place.</summary>
+    BlockPos chosenSpot;
+
+    /// <summary>A free, firm spot 8-18 blocks from home. Once chosen it is kept while it stays free.</summary>
     BlockPos AltarSpot(Vec3d home)
     {
         var ba = World.BlockAccessor;
+        bool Free(BlockPos p) => ba.GetBlock(p).Replaceable >= 6000 && !ba.GetBlock(p).IsLiquid() && ba.GetBlock(p.DownCopy()).SideSolid[BlockFacing.UP.Index];
+        if (chosenSpot != null && Free(chosenSpot)) return chosenSpot;
+        chosenSpot = null;
         for (int tries = 0; tries < 24; tries++)
         {
             double a = World.Rand.NextDouble() * Math.PI * 2, d = 8 + World.Rand.NextDouble() * 10;
             var p = new BlockPos((int)(home.X + Math.Cos(a) * d), 0, (int)(home.Z + Math.Sin(a) * d), 0);
             if (ba.GetChunkAtBlockPos(p) == null) continue;
             p.Y = ba.GetTerrainMapheightAt(p) + 1;
-            if (ba.GetBlock(p).Replaceable >= 6000 && !ba.GetBlock(p).IsLiquid() && ba.GetBlock(p.DownCopy()).SideSolid[BlockFacing.UP.Index]) return p;
+            if (Free(p)) return chosenSpot = p;
         }
         return null;
     }
