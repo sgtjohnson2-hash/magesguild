@@ -37,6 +37,10 @@ public sealed class MageCraft
         ("runelore:rune-air", "game:papyrustops"),
         ("runelore:rune-alpha", "game:stick"),
         ("runelore:rune-earth", "game:stone-*"),
+        // Teleport and Portal runes: loose quartz crystals and native gold or silver picked off the surface
+        ("runelore:rune-balance", "game:clearquartz"),
+        ("runelore:rune-epsilon", "game:nugget-nativegold"),
+        ("runelore:rune-epsilon", "game:nugget-nativesilver"),
     };
 
     const string Blank = "runelore:rune-blank";
@@ -52,7 +56,7 @@ public sealed class MageCraft
     BlockPos altarPos;
     long altarStepMs;
     int altarStage;
-    string altarRune;
+    string altarRune, altarReagent;
 
     /// <summary>Decide the next step. Returns a place to walk to (or null if the mage can work here, or has nothing to do).</summary>
     public Vec3d Plan(Vec3d home)
@@ -72,24 +76,37 @@ public sealed class MageCraft
             return Need("runelore:runealtar", home);
         }
 
-        // The rune we are shortest of
-        var pick = Makeable
-            .Select(r => (r.rune, r.reagent, have: me.Count(r.rune)))
-            .Where(r => r.have < Cfg.RuneTarget)
-            .OrderBy(r => r.have)
-            .FirstOrDefault();
-        if (pick.rune == null) { Doing = null; return null; }
-        var recipe = AltarRecipeFor(pick.rune, pick.reagent);
-        if (recipe == null) { LastProblem = "no altar recipe for " + pick.rune; return null; }
-        int blanks = recipe.Value.catalyst;
-        if (me.Count(Blank) < blanks) return Need(Blank, home, blanks);
-        if (me.Count(pick.reagent) < 1) return Need(pick.reagent, home);
-
-        // To the altar
-        Doing = "making " + pick.rune;
-        if (me.Pos.XYZ.SquareDistanceTo(altarPos.ToVec3d().Add(0.5, 0, 0.5)) > 9) return altarPos.ToVec3d().Add(0.5, 0, 1.5);
-        altarRune = pick.rune;
-        altarStage = 1;
+        // The runes we are short of, fewest first; for each, a reagent we carry or can find
+        string firstProblem = null;
+        foreach (var rune in Makeable.Select(r => r.rune).Distinct().Where(r => me.Count(r) < Cfg.RuneTarget).OrderBy(r => me.Count(r)))
+        {
+            var ways = Makeable.Where(r => r.rune == rune).OrderByDescending(r => me.Count(r.reagent) > 0).ToList();
+            foreach (var way in ways)
+            {
+                var recipe = AltarRecipeFor(way.rune, way.reagent);
+                if (recipe == null) continue;
+                int blanks = recipe.Value.catalyst;
+                if (me.Count(way.reagent) < 1)
+                {
+                    LastProblem = null;
+                    var go = Need(way.reagent, home);
+                    if (go != null) return go;
+                    if (LastProblem == null && me.Count(way.reagent) < 1) return null; // busy making it here
+                    firstProblem ??= LastProblem;
+                    if (me.Count(way.reagent) < 1) continue; // none to be had nearby: try another way, or another rune
+                }
+                if (me.Count(Blank) < blanks) { LastProblem = null; return Need(Blank, home, blanks); }
+                // To the altar
+                Doing = "making " + way.rune;
+                if (me.Pos.XYZ.SquareDistanceTo(altarPos.ToVec3d().Add(0.5, 0, 0.5)) > 9) return altarPos.ToVec3d().Add(0.5, 0, 1.5);
+                altarRune = way.rune;
+                altarReagent = way.reagent;
+                altarStage = 1;
+                return null;
+            }
+        }
+        Doing = null;
+        LastProblem = firstProblem;
         return null;
     }
 
@@ -161,15 +178,25 @@ public sealed class MageCraft
     // ------------------------------------------------------------------ gathering
 
     readonly Dictionary<string, long> searchedAt = new();
+    /// <summary>Places the mage tried and failed to reach, and when; skipped for five minutes.</summary>
+    readonly Dictionary<BlockPos, long> unreachable = new();
+    long targetSince;
+    bool Unreachable(BlockPos p) => unreachable.TryGetValue(p, out var t) && World.ElapsedMilliseconds - t < 300000;
 
     Vec3d GatherFor(string what, Vec3d home, Func wanted)
     {
         if (targetBlock != null && targetFor == what && World.BlockAccessor.GetBlock(targetBlock).Id != 0)
-            return Beside(targetBlock);
+        {
+            // Can't get there (no path, walled in): give it up for a while and look for another
+            if (World.ElapsedMilliseconds - targetSince < 45000) return Beside(targetBlock);
+            unreachable[targetBlock.Copy()] = World.ElapsedMilliseconds;
+            targetBlock = null;
+        }
         if (searchedAt.TryGetValue(what, out var t) && World.ElapsedMilliseconds - t < 30000) { LastProblem = "nothing nearby gives " + what; return null; }
         searchedAt[what] = World.ElapsedMilliseconds;
         targetBlock = FindSource(home, wanted);
         targetFor = what;
+        targetSince = World.ElapsedMilliseconds;
         if (targetBlock == null) { LastProblem = "nothing nearby gives " + what; return null; }
         searchedAt.Remove(what);
         return Beside(targetBlock);
@@ -196,8 +223,11 @@ public sealed class MageCraft
     /// <summary>Tools the mage carries, for drops that need one (reeds need a knife).</summary>
     HashSet<EnumTool> Tools() => me.Pouch.Where(s => s.Itemstack?.Collectible?.Tool != null).Select(s => s.Itemstack.Collectible.Tool.Value).ToHashSet();
 
+    /// <summary>The best mining tier among the tools carried (0 = bare hands), as a player's held tool would give.</summary>
+    int MiningTier() => me.Pouch.Where(s => s.Itemstack?.Collectible?.Tool is EnumTool.Pickaxe).Select(s => s.Itemstack.Collectible.ToolTier).DefaultIfEmpty(0).Max();
+
     bool Drops(Block b, Func wanted, HashSet<EnumTool> tools) =>
-        b.Drops != null && b.Drops.Any(d => d?.ResolvedItemstack != null && (d.Tool == null || tools.Contains(d.Tool.Value)) && wanted(d.ResolvedItemstack));
+        b.Drops != null && b.RequiredMiningTier <= MiningTier() && b.Drops.Any(d => d?.ResolvedItemstack != null && (d.Tool == null || tools.Contains(d.Tool.Value)) && wanted(d.ResolvedItemstack));
 
     BlockPos FindSource(Vec3d home, Func wanted)
     {
@@ -220,7 +250,7 @@ public sealed class MageCraft
                     var b = ba.GetBlock(pos);
                     if (b.Id == 0) continue;
                     if (!cache.TryGetValue(b.Id, out bool ok)) cache[b.Id] = ok = Drops(b, wanted, tools);
-                    if (!ok) continue;
+                    if (!ok || Unreachable(pos)) continue;
                     double d = dx * dx + dz * dz + (y - c.Y) * (y - c.Y) * 4;
                     if (d < bestD) { bestD = d; best = pos.Copy(); }
                 }
@@ -373,21 +403,24 @@ public sealed class MageCraft
 
     /// <summary>Out of the way: a free spot on solid ground a little away from home, toward the cell's meeting place.</summary>
     BlockPos chosenSpot;
+    long chosenAt;
 
     /// <summary>A free, firm spot 8-18 blocks from home. Once chosen it is kept while it stays free.</summary>
     BlockPos AltarSpot(Vec3d home)
     {
         var ba = World.BlockAccessor;
         bool Free(BlockPos p) => ba.GetBlock(p).Replaceable >= 6000 && !ba.GetBlock(p).IsLiquid() && ba.GetBlock(p.DownCopy()).SideSolid[BlockFacing.UP.Index];
-        if (chosenSpot != null && Free(chosenSpot)) return chosenSpot;
+        if (chosenSpot != null && Free(chosenSpot) && World.ElapsedMilliseconds - chosenAt < 45000) return chosenSpot;
+        if (chosenSpot != null) unreachable[chosenSpot] = World.ElapsedMilliseconds;
         chosenSpot = null;
+        chosenAt = World.ElapsedMilliseconds;
         for (int tries = 0; tries < 24; tries++)
         {
             double a = World.Rand.NextDouble() * Math.PI * 2, d = 8 + World.Rand.NextDouble() * 10;
             var p = new BlockPos((int)(home.X + Math.Cos(a) * d), 0, (int)(home.Z + Math.Sin(a) * d), 0);
             if (ba.GetChunkAtBlockPos(p) == null) continue;
             p.Y = ba.GetTerrainMapheightAt(p) + 1;
-            if (Free(p)) return chosenSpot = p;
+            if (Free(p) && !Unreachable(p)) return chosenSpot = p;
         }
         return null;
     }
@@ -408,7 +441,7 @@ public sealed class MageCraft
     {
         var ba = World.BlockAccessor;
         if (ba.GetBlockEntity(altarPos) is not RuneAltarBe altar) { altarStage = 0; altarPos = null; return false; }
-        var reagent = Makeable.First(m => m.rune == altarRune).reagent;
+        var reagent = altarReagent;
         long now = World.ElapsedMilliseconds;
         switch (altarStage)
         {

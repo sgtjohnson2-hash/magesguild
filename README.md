@@ -50,7 +50,8 @@ That is the only free thing, ever. After that a mage has what it carries, and wh
 - **Rune crafting, for real.** By day a cell mage near home gathers loose stones, knaps blank runes on a
   knapping surface, breaks branchy leaves for a stick, grid-crafts a primitive rune wand, chops a log, crafts and
   places a rune altar 8 to 18 blocks from home, then works the altar: blanks as catalyst, a reagent (stone,
-  stick, cattail or papyrus tops cut with a flint knife it knaps itself), wand in hand. It makes whichever rune it
+  stick, cattail or papyrus tops cut with a flint knife it knaps itself, loose quartz for balance runes, a native
+  gold or silver nugget for epsilon runes), wand in hand. It makes whichever rune it
   has fewest of, up to `RuneTarget` (16). `CraftRunes: false` turns it off.
 - A slain mage drops what it carried. The Guild hears of every death, and who did it.
 - Exposed mages carry the watched attribute `magesguildExposed`, so other mods (the Holy Order's inquisition) can
@@ -65,9 +66,9 @@ That is the only free thing, ever. After that a mage has what it carries, and wh
 - Untested by hand in a live game. CI boots a real headless 1.22.7 server and runs the scenarios in
   `tests/MagesGuild.Scenarios`.
 - The holding is a place, not a building yet. Mages don't build or farm.
-- Crafting covers earth, alpha, water and air runes only. Balance and epsilon (needed for Teleport and Portal)
-  still come only from the founding pouch and gifts, so magic travel runs out over time.
-- Gathering is from the land within `GatherRadius` (24) of home; mages don't mine, dig or trade for materials.
+- Gathering is by hand from the land within `GatherRadius` (24) of home, honouring each block's mining tier and
+  tool needs; mages don't mine, dig or trade. Balance and epsilon (Teleport and Portal) need loose surface quartz
+  and native gold or silver, which are scarce: where there are none nearby, magic travel still runs dry.
 - Load: the Guild reports its cost to the shared load governor (`holyorder.governor.*` in the ObjectCache) and
   thinks less often when the server is busy.
 - Settlements are: world spawn, Holy Order realms, and any an admin adds. Vanilla villages aren't detected.

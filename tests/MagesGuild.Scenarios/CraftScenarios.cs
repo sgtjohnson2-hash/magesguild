@@ -27,7 +27,7 @@ public class CraftScenarios : AtlasScenarioBase
         return SW.LoadedEntities.Values.OfType<EntityMage>().First(InCell);
     }
 
-    [AtlasScenario(TimeoutMs = 400000)]
+    [AtlasScenario(TimeoutMs = 800000)]
     public async Task A_mage_makes_runes_from_stones_branches_and_a_log_at_an_altar_it_built()
     {
         var player = await World.JoinPlayer("crafter");
@@ -65,5 +65,16 @@ public class CraftScenarios : AtlasScenarioBase
         try { await World.Until(() => body.Count("runelore:rune-earth") > 0, 9000); }
         catch (Atlas.Api.ScenarioTimeoutException) { Assert.Fail($"no earth rune; crafting: {body.CraftState}; pouch: {string.Join(", ", body.CountPouch().Select(kv => kv.Key + " " + kv.Value))}"); }
         Assert.True(body.Count("runelore:runewand-*") > 0, "no wand");
+
+        // Teleport and Portal runes: loose quartz and native gold on the surface, and more stones for blanks
+        Block Loose(string drop) => W.Blocks.First(b => b.Code?.Path.StartsWith("looseores-") == true && b.Code.Domain == "game"
+            && b.Drops?.Any(d => d.ResolvedItemstack?.Collectible.Code.ToString() == drop && d.Tool == null) == true);
+        var quartz = Loose("game:clearquartz");
+        var gold = Loose("game:nugget-nativegold");
+        for (int i = 0; i < 20; i++) ba.SetBlock(quartz.BlockId, Ground(-3 - i % 5, -8 - i / 5));
+        for (int i = 0; i < 3; i++) ba.SetBlock(gold.BlockId, Ground(6 + i, 6));
+        for (int i = 0; i < 12; i++) ba.SetBlock(stones.BlockId, Ground(3 + i % 4, 2 + i / 4));
+        try { await World.Until(() => body.Count("runelore:rune-balance") > 0 && body.Count("runelore:rune-epsilon") > 0, 9000); }
+        catch (Atlas.Api.ScenarioTimeoutException) { Assert.Fail($"balance {body.Count("runelore:rune-balance")}, epsilon {body.Count("runelore:rune-epsilon")}; crafting: {body.CraftState}; pouch: {string.Join(", ", body.CountPouch().Select(kv => kv.Key + " " + kv.Value))}"); }
     }
 }
