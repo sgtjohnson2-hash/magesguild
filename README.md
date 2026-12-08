@@ -47,6 +47,11 @@ That is the only free thing, ever. After that a mage has what it carries, and wh
 - **Pass-phrase.** Say a cell's challenge in local chat near one of its members: they answer with the response
   and the sign, and you become a friend of the cell (their spells treat you as an ally). Friends can ask about
   *meet*, *drop*, *council*, *order* or *runes*, and hand a mage runes (right-click with runes in hand).
+- **Rune crafting, for real.** By day a cell mage near home gathers loose stones, knaps blank runes on a
+  knapping surface, breaks branchy leaves for a stick, grid-crafts a primitive rune wand, chops a log, crafts and
+  places a rune altar 8 to 18 blocks from home, then works the altar: blanks as catalyst, a reagent (stone,
+  stick, cattail or papyrus tops cut with a flint knife it knaps itself), wand in hand. It makes whichever rune it
+  has fewest of, up to `RuneTarget` (16). `CraftRunes: false` turns it off.
 - A slain mage drops what it carried. The Guild hears of every death, and who did it.
 - Exposed mages carry the watched attribute `magesguildExposed`, so other mods (the Holy Order's inquisition) can
   see them.
@@ -60,7 +65,9 @@ That is the only free thing, ever. After that a mage has what it carries, and wh
 - Untested by hand in a live game. CI boots a real headless 1.22.7 server and runs the scenarios in
   `tests/MagesGuild.Scenarios`.
 - The holding is a place, not a building yet. Mages don't build or farm.
-- Mages don't craft runes yet (next): the founding pouch and gifts are all they have.
+- Crafting covers earth, alpha, water and air runes only. Balance and epsilon (needed for Teleport and Portal)
+  still come only from the founding pouch and gifts, so magic travel runs out over time.
+- Gathering is from the land within `GatherRadius` (24) of home; mages don't mine, dig or trade for materials.
 - Load: the Guild reports its cost to the shared load governor (`holyorder.governor.*` in the ObjectCache) and
   thinks less often when the server is busy.
 - Settlements are: world spawn, Holy Order realms, and any an admin adds. Vanilla villages aren't detected.
