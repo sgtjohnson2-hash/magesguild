@@ -34,6 +34,7 @@ public class GuildScenarios : AtlasScenarioBase
     async Task<EntityMage> SomeBody()
     {
         await Founded();
+        Sys.Config.CraftRunes = false; // crafting has its own world (CraftScenarios); here a mage off gathering would spoil spell tests
         bool InCell(EntityMage e) => e.Alive && Sys.RecordOf(e) is Mage m && m.CellId != null && m.Status == MageStatus.Hidden;
         await World.Until(() => SW.LoadedEntities.Values.OfType<EntityMage>().Any(InCell), 900);
         return SW.LoadedEntities.Values.OfType<EntityMage>().First(InCell);

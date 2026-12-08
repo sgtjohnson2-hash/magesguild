@@ -56,7 +56,7 @@ public class CraftScenarios : AtlasScenarioBase
         var leaves = W.Blocks.First(b => b.Code?.Path.StartsWith("leavesbranchy-grown-") == true && b.Code.Domain == "game");
         var at = body.Pos.AsBlockPos;
         BlockPos Ground(int dx, int dz) { var p = at.AddCopy(dx, 0, dz); p.Y = ba.GetTerrainMapheightAt(p) + 1; return p; }
-        for (int i = 0; i < 16; i++) ba.SetBlock(stones.BlockId, Ground(3 + i % 4, -3 + i / 4));
+        for (int i = 0; i < 24; i++) ba.SetBlock(stones.BlockId, Ground(3 + i % 4, -3 + i / 4));
         var trunk = Ground(-4, 2);
         ba.SetBlock(log.BlockId, trunk);
         for (int i = 0; i < 24; i++) ba.SetBlock(leaves.BlockId, Ground(-6 - i % 4, -2 + i / 4));
@@ -73,7 +73,7 @@ public class CraftScenarios : AtlasScenarioBase
         var gold = Loose("game:nugget-nativegold");
         for (int i = 0; i < 20; i++) ba.SetBlock(quartz.BlockId, Ground(-3 - i % 5, -8 - i / 5));
         for (int i = 0; i < 3; i++) ba.SetBlock(gold.BlockId, Ground(6 + i, 6));
-        for (int i = 0; i < 12; i++) ba.SetBlock(stones.BlockId, Ground(3 + i % 4, 2 + i / 4));
+        for (int i = 0; i < 12; i++) ba.SetBlock(stones.BlockId, Ground(3 + i % 4, 4 + i / 4));
         try { await World.Until(() => body.Count("runelore:rune-balance") > 0 && body.Count("runelore:rune-epsilon") > 0, 9000); }
         catch (Atlas.Api.ScenarioTimeoutException) { Assert.Fail($"balance {body.Count("runelore:rune-balance")}, epsilon {body.Count("runelore:rune-epsilon")}; crafting: {body.CraftState}; pouch: {string.Join(", ", body.CountPouch().Select(kv => kv.Key + " " + kv.Value))}"); }
     }

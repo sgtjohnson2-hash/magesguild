@@ -163,9 +163,13 @@ public sealed class MageCraft
         }
         if (code.StartsWith("game:knifeblade") || code.StartsWith("game:axehead"))
         {
-            var r = KnapRecipeFor(code.StartsWith("game:axehead") ? "game:axehead-*" : "game:knifeblade-*");
-            if (r == null) { LastProblem = "no knapping recipe for " + code; return null; }
-            if (me.Count(s => r.Ingredient.SatisfiesAsIngredient(s, false)) < 2) return GatherFor("game:flint", home, s => r.Ingredient.SatisfiesAsIngredient(s, false)) ?? GatherFor("game:stone-*", home, s => r.Ingredient.SatisfiesAsIngredient(s, false));
+            // Of the ways to knap it, one whose stone we carry, else one whose stone is nearest to hand
+            var all = KnapRecipesFor(code).ToList();
+            if (all.Count == 0) { LastProblem = "no knapping recipe for " + code; return null; }
+            var r = all.OrderByDescending(k => me.Count(st => k.Ingredient.SatisfiesAsIngredient(st, false))).First();
+            if (me.Count(st => r.Ingredient.SatisfiesAsIngredient(st, false)) < 2)
+                return GatherFor("game:flint", home, st => all.Any(k => k.Ingredient.SatisfiesAsIngredient(st, false)) && Is(st, "game:flint"))
+                    ?? GatherFor("game:stone-*", home, st => all.Any(k => k.Ingredient.SatisfiesAsIngredient(st, false)));
             StartKnap(r);
             return null;
         }
@@ -302,6 +306,9 @@ public sealed class MageCraft
 
     static readonly FieldInfo KnapRecipeField = typeof(BlockEntityKnappingSurface).GetField("selectedRecipeId", BindingFlags.Instance | BindingFlags.NonPublic);
 
+    IEnumerable<KnappingRecipe> KnapRecipesFor(string outCode) =>
+        World.Api.GetKnappingRecipes().Where(r => r.Enabled && r.Output?.ResolvedItemStack != null && Is(r.Output.ResolvedItemStack, outCode));
+
     KnappingRecipe KnapRecipeFor(string outCode) =>
         World.Api.GetKnappingRecipes().FirstOrDefault(r => r.Enabled && r.Output?.ResolvedItemStack != null && Is(r.Output.ResolvedItemStack, outCode));
 
@@ -367,7 +374,30 @@ public sealed class MageCraft
 
     GridRecipe GridFor(string outCode) =>
         World.GridRecipes.Where(r => r.Enabled && r.Output?.ResolvedItemStack != null && r.ResolvedIngredients != null && Is(r.Output.ResolvedItemStack, outCode))
-            .OrderBy(r => Missing(r) == null ? 0 : 1).FirstOrDefault();
+            .OrderBy(GridScore).FirstOrDefault();
+
+    /// <summary>How hard a recipe is to make from here: 0 now, 1 its missing parts knap from stone we carry,
+    /// 2 they knap from some stone, 3 otherwise (metal, say).</summary>
+    int GridScore(GridRecipe r)
+    {
+        var missing = r.ResolvedIngredients.Where(i => i != null && !i.IsTool && me.Count(st => i.SatisfiesAsIngredient(st, false)) < Math.Max(1, i.Quantity)).ToList();
+        if (missing.Count == 0) return 0;
+        int worst = 1;
+        foreach (var i in missing)
+        {
+            var code = i.Code.ToString();
+            var knaps = KnapRecipesFor(code).ToList();
+            if (knaps.Count == 0)
+            {
+                // A part others knap but this one isn't (a copper axe head, say): smithed, out of reach
+                int dash = code.LastIndexOf('-');
+                if (dash > 0 && KnapRecipesFor(code.Substring(0, dash) + "-*").Any()) return 3;
+                continue; // gathered from the land (a stick)
+            }
+            if (!knaps.Any(kr => me.Count(st => kr.Ingredient.SatisfiesAsIngredient(st, false)) > 0)) worst = 2;
+        }
+        return worst;
+    }
 
     string Missing(GridRecipe r) => MissingN(r)?.code;
 
