@@ -152,7 +152,7 @@ public sealed class MageCraft
             return null;
         }
         // Grid-made things (wand, knife)
-        if (code.StartsWith("runelore:runewand") || code.StartsWith("game:knife"))
+        if (code.StartsWith("runelore:runewand") || code.StartsWith("game:knife-") || code.StartsWith("game:axe-"))
         {
             var g = GridFor(code);
             if (g == null) { LastProblem = "no recipe for " + code; return null; }
@@ -161,10 +161,10 @@ public sealed class MageCraft
             if (made != null) { me.Put(made); MagesGuildSystem.Instance.Crafted(me, made.GetName()); }
             return null;
         }
-        if (code.StartsWith("game:knifeblade"))
+        if (code.StartsWith("game:knifeblade") || code.StartsWith("game:axehead"))
         {
-            var r = KnapRecipeFor("game:knifeblade-*");
-            if (r == null) { LastProblem = "no knife blade recipe"; return null; }
+            var r = KnapRecipeFor(code.StartsWith("game:axehead") ? "game:axehead-*" : "game:knifeblade-*");
+            if (r == null) { LastProblem = "no knapping recipe for " + code; return null; }
             if (me.Count(s => r.Ingredient.SatisfiesAsIngredient(s, false)) < 2) return GatherFor("game:flint", home, s => r.Ingredient.SatisfiesAsIngredient(s, false)) ?? GatherFor("game:stone-*", home, s => r.Ingredient.SatisfiesAsIngredient(s, false));
             StartKnap(r);
             return null;
@@ -172,6 +172,8 @@ public sealed class MageCraft
         // From the land; reeds want a knife
         bool needsKnife = code is "game:cattailtops" or "game:papyrustops";
         if (needsKnife && me.Count("game:knife-*") == 0) return Need("game:knife-*", home, 1, depth + 1);
+        // Trees are felled with an axe (a log can't be broken by hand)
+        if (code.StartsWith("game:log") && me.Count("game:axe-*") == 0) return Need("game:axe-*", home, 1, depth + 1);
         return GatherFor(code, home, s => Is(s, code));
     }
 
@@ -224,10 +226,12 @@ public sealed class MageCraft
     HashSet<EnumTool> Tools() => me.Pouch.Where(s => s.Itemstack?.Collectible?.Tool != null).Select(s => s.Itemstack.Collectible.Tool.Value).ToHashSet();
 
     /// <summary>The best mining tier among the tools carried (0 = bare hands), as a player's held tool would give.</summary>
-    int MiningTier() => me.Pouch.Where(s => s.Itemstack?.Collectible?.Tool is EnumTool.Pickaxe).Select(s => s.Itemstack.Collectible.ToolTier).DefaultIfEmpty(0).Max();
+    /// <summary>Can a carried tool (or bare hands) break this block at all, as the game rules for a player?</summary>
+    bool CanBreak(Block b) => b.RequiredMiningTier == 0 || me.Pouch.Any(s => s.Itemstack?.Collectible is CollectibleObject c
+        && c.ToolTier >= b.RequiredMiningTier && c.MiningSpeed != null && c.MiningSpeed.ContainsKey(b.BlockMaterial));
 
     bool Drops(Block b, Func wanted, HashSet<EnumTool> tools) =>
-        b.Drops != null && b.RequiredMiningTier <= MiningTier() && b.Drops.Any(d => d?.ResolvedItemstack != null && (d.Tool == null || tools.Contains(d.Tool.Value)) && wanted(d.ResolvedItemstack));
+        b.Drops != null && CanBreak(b) && b.Drops.Any(d => d?.ResolvedItemstack != null && (d.Tool == null || tools.Contains(d.Tool.Value)) && wanted(d.ResolvedItemstack));
 
     BlockPos FindSource(Vec3d home, Func wanted)
     {
@@ -263,10 +267,15 @@ public sealed class MageCraft
         var ba = World.BlockAccessor;
         var b = ba.GetBlock(targetBlock);
         if (b.Id == 0) { targetBlock = null; return false; }
-        // Breaking takes as long as the block's toughness says (bare hands)
         timer += dt;
-        if (timer < Math.Max(0.5f, b.Resistance)) { if (timer < dt * 2) me.AnimManager.StartAnimation("hit"); return true; }
+        // Breaking takes as long as the block's toughness and the best carried tool say, as for a player
+        var tool = me.Pouch.Where(sl => sl.Itemstack?.Collectible?.MiningSpeed?.ContainsKey(b.BlockMaterial) == true && sl.Itemstack.Collectible.ToolTier >= b.RequiredMiningTier)
+            .OrderByDescending(sl => sl.Itemstack.Collectible.MiningSpeed[b.BlockMaterial]).FirstOrDefault();
+        if (tool == null && !CanBreak(b)) { targetBlock = null; return false; }
+        float speed = tool?.Itemstack.Collectible.MiningSpeed[b.BlockMaterial] ?? 1f;
+        if (timer < Math.Max(0.5f, b.Resistance / Math.Max(0.1f, speed))) { if (timer < dt * 2) me.AnimManager.StartAnimation("hit"); return true; }
         timer = 0;
+        if (tool != null) { tool.Itemstack.Collectible.DamageItem(World, me, tool, 1); tool.MarkDirty(); }
         var tools = Tools();
         var got = new List<ItemStack>();
         foreach (var d in b.Drops ?? Array.Empty<BlockDropItemStack>())
