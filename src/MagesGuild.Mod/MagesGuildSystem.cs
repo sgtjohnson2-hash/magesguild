@@ -338,7 +338,19 @@ public sealed class MagesGuildSystem : ModSystem
 
     void Bodies()
     {
-        var byId = LoadedMages().ToDictionary(e => e.MageId, e => e);
+        // One body per mage. A second loaded copy (the game warned of a duplicate, or an old save) is put away
+        var byId = new Dictionary<long, EntityMage>();
+        foreach (var g in LoadedMages().GroupBy(e => e.MageId))
+        {
+            var rec = S.Get(g.Key);
+            var keep = g.FirstOrDefault(e => rec?.EntityId == e.EntityId) ?? g.First();
+            byId[g.Key] = keep;
+            foreach (var extra in g.Where(e => e != keep))
+            {
+                sapi.Logger.Warning("[MagesGuild] {0} had two bodies (ids {1} and {2}); removing the second", rec?.Name ?? g.Key.ToString(), keep.EntityId, extra.EntityId);
+                extra.Die(EnumDespawnReason.Removed);
+            }
+        }
         var wantColumns = new HashSet<long>();
         foreach (var m in S.Mages)
         {
