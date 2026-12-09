@@ -76,7 +76,7 @@ That is the only free thing, ever. After that a mage has what it carries, and wh
 ## Building
 
 ```
-VINTAGE_STORY=/path/to/vintagestory dotnet build src/MagesGuild.Mod -c Release   # -> dist/magesguild_0.1.0.zip
+VINTAGE_STORY=/path/to/vintagestory dotnet build src/MagesGuild.Mod -c Release   # -> dist/magesguild_0.1.1.zip
 dotnet test tests/MagesGuild.Core.Tests
 ```
 

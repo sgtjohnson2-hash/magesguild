@@ -13,7 +13,7 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>bin\$(Configuration)\Mods\magesguild</OutputPath>
-    <ModVersion>0.1.0</ModVersion>
+    <ModVersion>0.1.1</ModVersion>
     <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">/opt/vs</VINTAGE_STORY>
     <RUNELORE Condition="'$(RUNELORE)' == ''">$(MSBuildProjectDirectory)/../../lib</RUNELORE>
     <VsLibDir Condition="Exists('$(VINTAGE_STORY)/Lib/Newtonsoft.Json.dll')">$(VINTAGE_STORY)/Lib</VsLibDir>
