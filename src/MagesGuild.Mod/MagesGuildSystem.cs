@@ -352,6 +352,7 @@ public sealed class MagesGuildSystem : ModSystem
             }
         }
         var wantColumns = new HashSet<long>();
+        sapi.ObjectCache["magesguild.heldColumns"] = roadColumns; // live view, same key, for other mods to check before they unload one
         foreach (var m in S.Mages)
         {
             byId.TryGetValue(m.Id, out var body);
@@ -384,8 +385,21 @@ public sealed class MagesGuildSystem : ModSystem
             roadColumns.Remove(key);
             int cx = (int)(key >> 32), cz = (int)(uint)key;
             var center = new Vec3d(cx * GlobalConstants.ChunkSize + 16, 0, cz * GlobalConstants.ChunkSize + 16);
-            if (!PlayerWithin(center, 160)) sapi.WorldManager.UnloadChunkColumn(cx, cz);
+            // UnloadChunkColumn also drops the column from every other mod's force-loaded set: leave alone any
+            // column another mod still holds (the Holy Order's raids, wyrmbond lairs)
+            if (!PlayerWithin(center, 160) && !HeldByOthers(key)) sapi.WorldManager.UnloadChunkColumn(cx, cz);
         }
+    }
+
+    static readonly string[] OtherHolders = { "holyorder.heldColumns", "wyrmbond.heldColumns" };
+
+    /// <summary>Is this column (key (long)cx &lt;&lt; 32 | (uint)cz) held loaded by another mod, per its ObjectCache set?</summary>
+    bool HeldByOthers(long key)
+    {
+        foreach (var k in OtherHolders)
+            if (sapi.ObjectCache.TryGetValue(k, out var o) && o is ICollection<long> held)
+                try { if (held.Contains(key)) return true; } catch { return true; } // being changed under us: play safe
+        return false;
     }
 
     void HoldAround(Vec3d at, HashSet<long> want)
