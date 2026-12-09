@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Atlas scenarios: boots a real headless Vintage Story 1.22.7 server in-process with Runelore and the Mages Guild
+       loaded. Needs VINTAGE_STORY pointing at a real install (the folder holding VintagestoryAPI.dll and VintagestoryLib.dll). -->
+
+  <PropertyGroup>
+    <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">$(APPDATA)\Vintagestory</VINTAGE_STORY>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RuneloreZip>$(MSBuildProjectDirectory)/../../lib/runelore_2.0.0.zip</RuneloreZip>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageReference Include="Pixnop.Atlas.XUnit" Version="0.15.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Reference Include="VintagestoryAPI"><HintPath>$(VINTAGE_STORY)/VintagestoryAPI.dll</HintPath></Reference>
+    <Reference Include="VSSurvivalMod"><HintPath>$(VINTAGE_STORY)/Mods/VSSurvivalMod.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="VSEssentials"><HintPath>$(VINTAGE_STORY)/Mods/VSEssentials.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="runelore"><HintPath>../../lib/runelore.dll</HintPath><Private>false</Private></Reference>
+    <ProjectReference Include="../../src/MagesGuild.Mod/MagesGuild.Mod.csproj">
+      <AtlasMod>true</AtlasMod>
+    </ProjectReference>
+  </ItemGroup>
+
+  <!-- Runelore is a dependency, staged as a second mod: unzipped next to the tests (AssemblyInfo stages it). -->
+  <Target Name="StageRunelore" AfterTargets="Build">
+    <Unzip SourceFiles="$(RuneloreZip)" DestinationFolder="$(TargetDir)runelore" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
